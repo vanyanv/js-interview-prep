@@ -1,31 +1,13 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useCallback } from 'react';
 import Editor, { OnMount } from '@monaco-editor/react';
-import { useRoom } from '@liveblocks/react/suspense';
-import * as Y from 'yjs';
-import { LiveblocksYjsProvider } from '@liveblocks/yjs';
-// y-monaco is imported dynamically below — it accesses `window` at module level
 
 interface CodeEditorProps {
   code: string;
   onChange: (value: string | undefined) => void;
   language: 'javascript' | 'typescript';
   onRun?: () => void;
-}
-
-const AWARENESS_COLORS = [
-  '#3b82f6', '#8b5cf6', '#ec4899', '#f59e0b',
-  '#22c55e', '#06b6d4', '#f97316', '#a855f7',
-];
-
-const AWARENESS_NAMES = [
-  'Alice', 'Bob', 'Charlie', 'Diana',
-  'Eve', 'Frank', 'Grace', 'Hank',
-];
-
-function getRandomItem<T>(arr: T[]): T {
-  return arr[Math.floor(Math.random() * arr.length)];
 }
 
 const EDITOR_OPTIONS = {
@@ -63,7 +45,6 @@ const EDITOR_OPTIONS = {
 };
 
 function registerThemeAndSetup(monacoInstance: any, editorInstance: any, onRun?: () => void) {
-  // Custom theme matching the app's design
   monacoInstance.editor.defineTheme('interview-dark', {
     base: 'vs-dark',
     inherit: true,
@@ -103,7 +84,6 @@ function registerThemeAndSetup(monacoInstance: any, editorInstance: any, onRun?:
   });
   monacoInstance.editor.setTheme('interview-dark');
 
-  // TypeScript/JavaScript compiler options for better IntelliSense
   monacoInstance.languages.typescript.javascriptDefaults.setDiagnosticsOptions({
     noSemanticValidation: false,
     noSyntaxValidation: false,
@@ -124,7 +104,6 @@ function registerThemeAndSetup(monacoInstance: any, editorInstance: any, onRun?:
     strict: true,
   });
 
-  // Register Cmd/Ctrl+Enter to run code
   if (onRun) {
     editorInstance.addAction({
       id: 'run-code',
@@ -137,113 +116,7 @@ function registerThemeAndSetup(monacoInstance: any, editorInstance: any, onRun?:
   }
 }
 
-function CollaborativeEditor({ code, onChange, language, onRun }: CodeEditorProps) {
-  const room = useRoom();
-  const [provider, setProvider] = useState<LiveblocksYjsProvider>();
-  const [editor, setEditor] = useState<any>();
-  const [doc, setDoc] = useState<Y.Doc>();
-  const [isCollabReady, setIsCollabReady] = useState(false);
-
-  useEffect(() => {
-    const yDoc = new Y.Doc();
-    const yProvider = new LiveblocksYjsProvider(room, yDoc);
-    setProvider(yProvider);
-    setDoc(yDoc);
-
-    return () => {
-      yDoc.destroy();
-      yProvider.destroy();
-    };
-  }, [room]);
-
-  const handleOnMount: OnMount = useCallback((editorInstance, monaco) => {
-    registerThemeAndSetup(monaco, editorInstance, onRun);
-    setEditor(editorInstance);
-  }, [onRun]);
-
-  // Bind Yjs to Monaco
-  useEffect(() => {
-    if (provider && editor && doc) {
-      let binding: any;
-      let cancelled = false;
-
-      import('y-monaco').then(({ MonacoBinding }) => {
-        if (cancelled) return;
-
-        const yText = doc.getText('codemirror');
-
-        if (yText.toString() === '') {
-          yText.insert(0, code);
-        }
-
-        const userColor = getRandomItem(AWARENESS_COLORS);
-        const userName = getRandomItem(AWARENESS_NAMES);
-
-        provider.awareness.setLocalStateField('user', {
-          name: userName,
-          color: userColor,
-        });
-
-        binding = new MonacoBinding(
-          yText,
-          editor.getModel()!,
-          new Set([editor]),
-          provider.awareness as any
-        );
-
-        setIsCollabReady(true);
-      });
-
-      return () => {
-        cancelled = true;
-        binding?.destroy();
-        setIsCollabReady(false);
-      };
-    }
-  }, [provider, editor, doc]);
-
-  useEffect(() => {
-    if (editor) {
-      const disposable = editor.onDidChangeModelContent(() => {
-        onChange(editor.getValue());
-      });
-      return () => disposable.dispose();
-    }
-  }, [editor, onChange]);
-
-  return (
-    <div className="h-full w-full rounded-xl border border-white/[0.06] overflow-hidden bg-[#0f0f11] relative">
-      {!isCollabReady && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/60 z-10">
-          <div className="flex items-center gap-2 text-sm text-zinc-400">
-            <div className="w-4 h-4 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
-            Syncing...
-          </div>
-        </div>
-      )}
-      <Editor
-        height="100%"
-        language={language}
-        defaultValue={code}
-        onMount={handleOnMount}
-        theme="vs-dark"
-        options={EDITOR_OPTIONS}
-      />
-    </div>
-  );
-}
-
-export default function CodeEditor(props: CodeEditorProps) {
-  try {
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    useRoom();
-    return <CollaborativeEditor {...props} />;
-  } catch (e) {
-    return <StandardEditor {...props} />;
-  }
-}
-
-function StandardEditor({ code, onChange, language, onRun }: CodeEditorProps) {
+export default function CodeEditor({ code, onChange, language, onRun }: CodeEditorProps) {
   const handleOnMount: OnMount = useCallback((editorInstance, monaco) => {
     registerThemeAndSetup(monaco, editorInstance, onRun);
   }, [onRun]);

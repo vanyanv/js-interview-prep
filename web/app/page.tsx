@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Loader2, Code2, CheckCircle, Circle, Shuffle, Trophy, Sparkles } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
+import UserMenu from './components/UserMenu';
 
 interface ProblemCategory {
   category: string;
@@ -101,6 +102,9 @@ export default function Dashboard() {
               <h1 className="text-3xl font-bold tracking-tight text-white">
                 JS Interview Prep
               </h1>
+              <div className="ml-auto">
+                <UserMenu />
+              </div>
             </div>
             <p className="text-zinc-500 text-sm">
               Master JavaScript & TypeScript interview questions.

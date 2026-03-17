@@ -86,7 +86,7 @@
 
 - Problems (lighter load):
   - `easy-03-diet-plan-performance` (02-sliding-window)[x]
-  - `easy-10-missing-number` (03-hash-maps)
+  - `easy-10-missing-number` (03-hash-maps) [x]
 - Activity: Re-solve any problem from Days 3-6 that felt shaky
 - Review: Hash maps and sliding window pattern guides
 
@@ -108,9 +108,9 @@
 
 - Pattern: Sliding Window — variable-size with hash map tracking
 - Problems:
-  - `medium-08-longest-substring-no-repeat` (02-sliding-window) — top interview question
-  - `medium-02-find-all-anagrams` (02-sliding-window)
-  - `medium-14-permutation-in-string` (02-sliding-window)
+  - `medium-08-longest-substring-no-repeat` (02-sliding-window) — top interview question [x]
+  - `medium-02-find-all-anagrams` (02-sliding-window) [x]
+  - `medium-14-permutation-in-string` (02-sliding-window) [x]
 
 **Day 9: Sliding Window Medium Continued**
 

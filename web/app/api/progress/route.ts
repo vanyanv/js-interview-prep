@@ -1,60 +1,105 @@
 import { NextResponse } from 'next/server';
-import fs from 'fs';
-import path from 'path';
-
-// In-memory storage for Vercel/Serverless environment (temporary until Database phase)
-// Note: This will reset when the serverless function cold starts or redeploys.
-let memoryProgress: Record<string, any> = {};
-
-// Helper to get progress safely
-function getProgress() {
-  // Try to load from file if existing (local dev), otherwise use memory
-  try {
-    const progressFile = path.join(process.cwd(), '..', 'user_progress.json'); // Adjust path if needed
-    if (fs.existsSync(progressFile)) {
-       const data = fs.readFileSync(progressFile, 'utf-8');
-       return { ...memoryProgress, ...JSON.parse(data) };
-    }
-  } catch (e) {
-    // Ignore file errors in Vercel
-  }
-  return memoryProgress;
-}
+import { createClient } from '@/lib/supabase/server';
+import { prisma } from '@/lib/prisma';
 
 export async function GET() {
-  const currentProgress = getProgress();
-  return NextResponse.json(currentProgress);
+  try {
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+
+    if (!user) {
+      return NextResponse.json({});
+    }
+
+    const progress = await prisma.userProgress.findMany({
+      where: { userId: user.id },
+      select: { problemId: true, status: true },
+    });
+
+    const progressMap: Record<string, string> = {};
+    for (const row of progress) {
+      progressMap[row.problemId] = row.status;
+    }
+
+    return NextResponse.json(progressMap);
+  } catch (error) {
+    console.error('Progress API error:', error);
+    return NextResponse.json({});
+  }
 }
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const { problemId, status } = body; 
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
 
-    // Update memory
-    memoryProgress[problemId] = status;
-
-    // Try to save to file (works in local dev, ignored in Vercel)
-    const progressFile = path.join(process.cwd(), '..', 'user_progress.json');
-    try {
-        // Only write if we can resolve the file path relative to CWD in a way that makes sense
-        // In Vercel, this might throw or simply be readonly.
-        if (fs.existsSync(path.dirname(progressFile))) {
-             let fileData = {};
-             if (fs.existsSync(progressFile)) {
-                 fileData = JSON.parse(fs.readFileSync(progressFile, 'utf-8'));
-             }
-             const newData = { ...fileData, ...memoryProgress };
-             fs.writeFileSync(progressFile, JSON.stringify(newData, null, 2));
-        }
-    } catch (e) {
-        // Silently fail on file write in production
-        console.warn('Could not persist progress to file (expected in Vercel):', e);
+    if (!user) {
+      return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
     }
 
-    return NextResponse.json({ success: true, progress: memoryProgress });
+    const { problemId, status } = await request.json();
+    const now = new Date();
+    const today = new Date(now.toISOString().split('T')[0]);
+
+    // Upsert progress
+    await prisma.userProgress.upsert({
+      where: {
+        userId_problemId: {
+          userId: user.id,
+          problemId,
+        },
+      },
+      update: {
+        status,
+        attempts: { increment: 1 },
+        lastAttemptedAt: now,
+        ...(status === 'completed' ? { firstSolvedAt: now } : {}),
+      },
+      create: {
+        userId: user.id,
+        problemId,
+        status,
+        attempts: 1,
+        lastAttemptedAt: now,
+        ...(status === 'completed' ? { firstSolvedAt: now } : {}),
+      },
+    });
+
+    // Upsert daily activity
+    await prisma.dailyActivity.upsert({
+      where: {
+        userId_activityDate: {
+          userId: user.id,
+          activityDate: today,
+        },
+      },
+      update: {
+        problemsAttempted: { increment: 1 },
+        ...(status === 'completed' ? { problemsSolved: { increment: 1 } } : {}),
+      },
+      create: {
+        userId: user.id,
+        activityDate: today,
+        problemsAttempted: 1,
+        problemsSolved: status === 'completed' ? 1 : 0,
+      },
+    });
+
+    // Update profile stats if completed (atomic increment, no race condition)
+    if (status === 'completed') {
+      await prisma.profile.update({
+        where: { id: user.id },
+        data: {
+          problemsSolved: { increment: 1 },
+          totalSubmissions: { increment: 1 },
+          lastSolvedAt: now,
+        },
+      });
+    }
+
+    return NextResponse.json({ success: true });
   } catch (error) {
-    console.error('Progress API Error:', error);
+    console.error('Progress API error:', error);
     return NextResponse.json({ error: 'Failed to update progress' }, { status: 500 });
   }
 }

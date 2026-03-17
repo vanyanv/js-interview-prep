@@ -1,0 +1,75 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Profile {
+  id               String    @id @db.Uuid
+  username         String    @unique
+  displayName      String?   @map("display_name")
+  avatarUrl        String?   @map("avatar_url")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+  problemsSolved   Int       @default(0) @map("problems_solved")
+  totalSubmissions Int       @default(0) @map("total_submissions")
+  currentStreak    Int       @default(0) @map("current_streak")
+  longestStreak    Int       @default(0) @map("longest_streak")
+  lastSolvedAt     DateTime? @map("last_solved_at") @db.Timestamptz(6)
+
+  solutions     Solution[]
+  progress      UserProgress[]
+  dailyActivity DailyActivity[]
+
+  @@map("profiles")
+}
+
+model Solution {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  problemId       String   @map("problem_id")
+  code            String
+  language        String
+  status          String
+  passedTests     Int      @default(0) @map("passed_tests")
+  totalTests      Int      @default(0) @map("total_tests")
+  executionTimeMs Float?   @map("execution_time_ms") @db.Real
+  submittedAt     DateTime @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  isLatest        Boolean  @default(true) @map("is_latest")
+
+  user Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, problemId], map: "idx_solutions_user_problem")
+  @@index([userId, problemId], map: "idx_solutions_latest")
+  @@map("solutions")
+}
+
+model UserProgress {
+  userId          String   @map("user_id") @db.Uuid
+  problemId       String   @map("problem_id")
+  status          String
+  attempts        Int      @default(0)
+  firstSolvedAt   DateTime? @map("first_solved_at") @db.Timestamptz(6)
+  lastAttemptedAt DateTime  @default(now()) @map("last_attempted_at") @db.Timestamptz(6)
+  bestTimeMs      Float?    @map("best_time_ms") @db.Real
+
+  user Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, problemId])
+  @@map("user_progress")
+}
+
+model DailyActivity {
+  userId            String   @map("user_id") @db.Uuid
+  activityDate      DateTime @default(now()) @map("activity_date") @db.Date
+  problemsAttempted Int      @default(0) @map("problems_attempted")
+  problemsSolved    Int      @default(0) @map("problems_solved")
+
+  user Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, activityDate])
+  @@map("daily_activity")
+}
